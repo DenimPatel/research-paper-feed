@@ -499,6 +499,71 @@ class CollectPapersRetentionTests(unittest.TestCase):
         self.assertEqual(len(yielded), 1)
         self.assertEqual(failures, [])
 
+    def test_newest_first_break_at_cap_is_not_truncated(self):
+        # Issue #7: limit=3, the third yielded result is out-of-window and
+        # triggers the newest-first break. That break proves nothing older
+        # is in-window, so the category must not be reported truncated even
+        # though ``yielded`` reached the cap counting the stale record.
+        self._install([
+            make_result("2401.00001", self.now),
+            make_result("2401.00002", self.now),
+            make_result("2401.00003", self.stale),
+        ])
+        failures = []
+        truncated = []
+        records = build_index.collect_papers(
+            ["cs.AI"], self.RETENTION_DAYS, 3, 500, failures,
+            assume_newest_first=True, truncated=truncated,
+        )
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["2401.00001", "2401.00002"],
+        )
+        self.assertEqual(failures, [])
+        self.assertEqual(truncated, [])
+
+    def test_exact_limit_without_break_is_still_truncated(self):
+        # Control for the above (also covered end-to-end by
+        # test_a_category_that_spends_the_whole_allowance_is_recorded):
+        # reaching the cap with no newest-first break still truncates,
+        # because nothing proves there were no more in-window results.
+        self._install([
+            make_result("2401.00001", self.now),
+            make_result("2401.00002", self.now),
+            make_result("2401.00003", self.now),
+        ])
+        failures = []
+        truncated = []
+        records = build_index.collect_papers(
+            ["cs.AI"], self.RETENTION_DAYS, 3, 500, failures,
+            assume_newest_first=True, truncated=truncated,
+        )
+        self.assertEqual(len(records), 3)
+        self.assertEqual(failures, [])
+        self.assertEqual(truncated, ["cs.AI"])
+
+    def test_out_of_window_skip_without_newest_first_still_truncates_at_cap(self):
+        # With assume_newest_first=False the stale record is merely skipped
+        # (the stream continues / ends by EOF), so yielded >= limit is still
+        # the only evidence and truncation must still be reported.
+        self._install([
+            make_result("2401.00001", self.now),
+            make_result("2401.00002", self.now),
+            make_result("2401.00003", self.stale),
+        ])
+        failures = []
+        truncated = []
+        records = build_index.collect_papers(
+            ["cs.AI"], self.RETENTION_DAYS, 3, 500, failures,
+            assume_newest_first=False, truncated=truncated,
+        )
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["2401.00001", "2401.00002"],
+        )
+        self.assertEqual(failures, [])
+        self.assertEqual(truncated, ["cs.AI"])
+
 
 class PartialCategoryFailureTests(unittest.TestCase):
     """A query that died mid-paging is short, not absent (IMP-216).

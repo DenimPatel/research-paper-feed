@@ -328,6 +328,7 @@ def collect_papers(
         count = 0
         yielded = 0
         undated = 0
+        exhausted = False
         status = arxiv_common.new_status()
         try:
             for result in arxiv_common.iter_results(query, limit, status):
@@ -341,6 +342,7 @@ def collect_papers(
                 if published < cutoff:
                     # Load-bearing on arxiv_common.py's SubmittedDate/Descending sort.
                     if assume_newest_first:
+                        exhausted = True
                         break
                     continue
                 records.append(record_from_result(result, abstract_chars))
@@ -376,7 +378,7 @@ def collect_papers(
                     category, status["error"],
                 )
             continue
-        if yielded >= limit:
+        if yielded >= limit and not exhausted:
             # Every result the allowance could hold arrived, so the category may
             # have more inside the retention window than were fetched. Reported
             # rather than guessed at: nothing distinguishes "the cap cut it off"
