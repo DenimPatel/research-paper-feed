@@ -670,7 +670,14 @@ export function App() {
                     aria-label={error.message}
                     title={error.detail}
                   >
-                    {error.message}
+                    {error.message}{" "}
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={handleRetryPapers}
+                    >
+                      Try again
+                    </button>
                   </p>
                 )}
 

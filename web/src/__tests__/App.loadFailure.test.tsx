@@ -714,10 +714,55 @@ describe("a window that fails while papers are already on screen", () => {
       "Failed to load papers-2024-W10.json (HTTP 404).",
     );
     // `alert` is an author-named role, so with only the tooltip above it the
-    // HTTP status would be announced instead of the sentence.
+    // HTTP status would be announced instead of the sentence. The label is
+    // still the message alone, even though the banner now also carries the
+    // Try again button below: the button has its own accessible name.
     expect(banner?.getAttribute("aria-label")).toBe(
-      banner?.textContent?.trim(),
+      "Some of the paper data could not be fetched. This is usually temporary, and " +
+        "it does not mean the papers are missing.",
     );
+  });
+
+  it("offers Try again in the warning banner and recovers into the feed when clicked", async () => {
+    let healthy = false;
+    const log = installFetch(() =>
+      healthy ? [] : ["papers-2024-W10.json", "papers-2024-W09.json"],
+    );
+
+    render(<App />);
+    // Partial 60-day load: W08 alone is on screen, W10/W09 failed uncached.
+    await screen.findByText(W08_PAPER.title);
+
+    // The 7-day window needs only the uncached W10/W09, so it fails outright
+    // while the stale W08 papers stay on screen behind the warning banner.
+    fireEvent.click(screen.getByRole("button", { name: "7 days" }));
+    await screen.findByText(/paper data could not be fetched/i);
+
+    const banner = screen
+      .getAllByRole("alert")
+      .find((node) =>
+        /paper data could not be fetched/i.test(node.textContent ?? ""),
+      );
+    expect(banner).toBeDefined();
+    const button = within(banner as HTMLElement).getByRole("button", {
+      name: /try again/i,
+    });
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("type")).toBe("button");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.textContent).toBe("Try again");
+    expect(button.className).toContain("button");
+
+    const requestsBeforeRetry = log.shardRequests.length;
+    healthy = true;
+    fireEvent.click(button);
+
+    // The retry re-requests the 7-day shards (never cached while failing)
+    // and recovers: the banner stands down and the fresh feed renders.
+    expect(await screen.findByText(W10_PAPER.title)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(log.shardRequests.length).toBeGreaterThan(requestsBeforeRetry);
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   });
 });
 
