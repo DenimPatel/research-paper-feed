@@ -633,3 +633,81 @@ describe("producer-null url fields on a shard", () => {
     expect(papers.map((entry) => entry.id)).toContain("w09b");
   });
 });
+
+describe("malformed shard records", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const validPaper = makePaper("w09-good", "2024-03-01");
+  const invalidRecords: unknown[] = [
+    null,
+    "not-a-paper",
+    { ...validPaper, id: "bad-abstract", abstract: undefined },
+    { ...validPaper, id: "bad-authors", authors: "Ada Lovelace" },
+    { ...validPaper, id: "bad-categories", categories: "cs.CV" },
+    { ...validPaper, id: 42 },
+    { title: "only a title" },
+  ];
+
+  function installMixedShard(w09Shard: unknown) {
+    return installFetch({
+      "papers-2024-W09.json": w09Shard,
+      "papers-2024-W08.json": { papers: [] },
+    });
+  }
+
+  it("drops malformed records from a {papers} shard and loads the valid ones", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    installMixedShard({
+      week: "2024-W09",
+      from: "2024-02-26",
+      to: "2024-03-03",
+      papers: [validPaper, ...invalidRecords],
+    });
+
+    const result = await new PaperIndex().loadPapers(TWO_SHARD_WINDOW);
+
+    expect(result.map((paper) => paper.id)).toEqual(["w09-good"]);
+    expect(result.failedFiles).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      `paper feed: dropped ${invalidRecords.length} malformed record(s) from papers-2024-W09.json`,
+    );
+  });
+
+  it("drops malformed records from a bare-array shard and loads the valid ones", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    installMixedShard([validPaper, ...invalidRecords]);
+
+    const result = await new PaperIndex().loadPapers(TWO_SHARD_WINDOW);
+
+    expect(result.map((paper) => paper.id)).toEqual(["w09-good"]);
+    expect(result.failedFiles).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      `paper feed: dropped ${invalidRecords.length} malformed record(s) from papers-2024-W09.json`,
+    );
+  });
+
+  it("loads an all-invalid shard as an empty list without throwing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    installMixedShard({ papers: invalidRecords });
+
+    await expect(
+      new PaperIndex().loadPapers(TWO_SHARD_WINDOW),
+    ).resolves.toEqual([]);
+
+    expect(warn).toHaveBeenCalledWith(
+      `paper feed: dropped ${invalidRecords.length} malformed record(s) from papers-2024-W09.json`,
+    );
+  });
+
+  it("does not warn when every record in a shard is valid", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    installMixedShard({ papers: [validPaper] });
+
+    const result = await new PaperIndex().loadPapers(TWO_SHARD_WINDOW);
+
+    expect(result.map((paper) => paper.id)).toEqual(["w09-good"]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

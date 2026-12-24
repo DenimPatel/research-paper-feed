@@ -1,4 +1,4 @@
-import type { Paper } from "./types";
+import { PROTOTYPE_KEYS, isPaper, type Paper } from "./types";
 
 export const COLLECTIONS_KEY = "rpf.collections.v1";
 export const PAPERS_KEY = "rpf.papers.v1";
@@ -33,13 +33,6 @@ export type CollectionsAction =
 export const EMPTY_STATE: CollectionsState = { collections: [], papers: {} };
 
 /**
- * Keys inherited from `Object.prototype`. An untrusted `id` matching one of
- * these resolves through the prototype chain instead of being an own snapshot,
- * so it must never be stored or resolved as a paper.
- */
-const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-/**
  * Own-key membership. A bare bracket read walks the prototype chain, which
  * lets an imported `"__proto__"` id masquerade as a stored paper.
  * `Object.hasOwn` would read better but needs the ES2022 lib; `lib` here is
@@ -63,43 +56,6 @@ export function createCollection(
   id: string = newId(),
 ): Collection {
   return { id, name, createdAt: now, paperIds: [] };
-}
-
-/**
- * The import gate. `PaperCard` dereferences every one of these fields without a
- * guard and there is no error boundary above `<App />`, so a snapshot missing
- * one blanks the whole app rather than degrading a single card. `build_index.py`
- * emits all eleven keys on every record (measured over the 2,812 papers of
- * `papers-2026-W39/W40.json`), so the strict checks below reject malformed files
- * only. `absUrl`/`pdfUrl` stay out of it on purpose: the producer emits `null`
- * for those, and `hasSafeUrls` is the guard for them.
- */
-function isPaper(value: unknown): value is Paper {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const paper = value as Partial<Paper>;
-  return (
-    typeof paper.id === "string" &&
-    !PROTOTYPE_KEYS.has(paper.id) &&
-    typeof paper.title === "string" &&
-    Array.isArray(paper.authors) &&
-    typeof paper.abstract === "string" &&
-    Array.isArray(paper.categories) &&
-    paper.categories.every((category) => typeof category === "string") &&
-    // `record_from_result` reads this with `getattr(result, …, None)`, so an
-    // explicit `null` is a real producer record, not a malformed one — and
-    // rejecting it here would drop a paper the index actually published. The
-    // key must still be *present*: `undefined` (absent) stays rejected, because
-    // that is the field-missing case this gate exists for. A null is safe to
-    // keep because every read of it is now null-aware. The parentheses matter:
-    // `&&` binds tighter than `||`, so an ungrouped disjunction here would
-    // silently turn every check above it into an alternative rather than a
-    // requirement.
-    (typeof paper.primaryCategory === "string" ||
-      paper.primaryCategory === null) &&
-    typeof paper.published === "string"
-  );
 }
 
 /**

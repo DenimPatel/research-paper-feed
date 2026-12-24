@@ -1,3 +1,4 @@
+import { isPaper } from "./types";
 import type {
   IndexManifest,
   Paper,
@@ -229,8 +230,19 @@ export class PaperIndex {
         shard.file,
       );
     }
-    this.shardCache.set(shard.file, papers);
-    return papers;
+    // A shard is a bare cast of whatever the host served, so validate each
+    // record before it reaches the renderer: one malformed record must drop
+    // out here rather than blank the whole app downstream. A shard whose
+    // records are all malformed loads as an empty list, not an error.
+    const validPapers = papers.filter(isPaper);
+    const dropped = papers.length - validPapers.length;
+    if (dropped > 0) {
+      console.warn(
+        `paper feed: dropped ${dropped} malformed record(s) from ${shard.file}`,
+      );
+    }
+    this.shardCache.set(shard.file, validPapers);
+    return validPapers;
   }
 
   /**
