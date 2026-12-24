@@ -109,7 +109,36 @@ class SafeFilenameTests(unittest.TestCase):
     def test_reserved_name_before_a_long_extension_is_still_suffixed(self):
         slug = paper_collector.safe_filename("CON." + "x" * 400)
         self.assertLessEqual(len(slug.encode("utf-8")), 200)
-        self.assertTrue(slug.startswith("CON.x"), slug[:12])
+        self.assertTrue(slug.startswith("CON_.x"), slug[:12])
+        self.assertNotIn(
+            slug.split(".")[0].upper(),
+            paper_collector.WINDOWS_RESERVED_NAMES,
+        )
+
+    def test_reserved_name_with_extension_suffixes_the_stem(self):
+        cases = (
+            ("CON.txt", "CON_.txt"),
+            ("COM1.pdf", "COM1_.pdf"),
+            ("aux.tar.gz", "aux_.tar.gz"),
+            ("con.txt", "con_.txt"),
+            ("PRN", "PRN_"),
+            ("CON", "CON_"),
+            ("con", "con_"),
+        )
+        for title, expected in cases:
+            with self.subTest(title=title):
+                slug = paper_collector.safe_filename(title)
+                self.assertEqual(slug, expected)
+                self.assertNotIn(
+                    slug.split(".")[0].upper(),
+                    paper_collector.WINDOWS_RESERVED_NAMES,
+                )
+
+    def test_long_non_reserved_name_with_extension_is_unchanged(self):
+        title = "CONSORTIUM." + "x" * 400
+        slug = paper_collector.safe_filename(title)
+        self.assertEqual(slug, title[:200])
+        self.assertLessEqual(len(slug.encode("utf-8")), 200)
 
     def test_names_that_only_start_like_a_device_are_untouched(self):
         for title in ("CONSORTIUM", "com10", "lpt0", "auxiliary losses"):

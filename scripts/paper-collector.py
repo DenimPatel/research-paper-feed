@@ -63,10 +63,11 @@ def safe_filename(title):
         return FALLBACK_SLUG
     # Windows treats everything before the first dot as the device name.
     if cleaned.split(".")[0].upper() in WINDOWS_RESERVED_NAMES:
-        # Reserve a byte for the suffix so the cap still holds afterwards.
-        cleaned = truncate_to_bytes(cleaned, MAX_SLUG_BYTES - 1) + "_"
-    else:
-        cleaned = truncate_to_bytes(cleaned, MAX_SLUG_BYTES)
+        # Suffix the stem before the first dot, keeping any extension intact,
+        # so the device name itself is no longer reserved (e.g. "CON_.txt").
+        stem, dot, rest = cleaned.partition(".")
+        cleaned = stem + "_" + dot + rest
+    cleaned = truncate_to_bytes(cleaned, MAX_SLUG_BYTES)
     # Truncating can leave a trailing dot, which Windows trims silently.
     return cleaned.rstrip(". ")
 
