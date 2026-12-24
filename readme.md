@@ -60,7 +60,7 @@ and everything after it run from `web/`.
    (`python3 -m venv ../research-paper-feed-venv`) and activate that path if you
    would rather keep the working tree clean.
 
-   This writes `web/public/data/index.json` plus `data/papers-<YYYY>-W<NN>.json`.
+   This writes `web/public/data/index.json` plus `web/public/data/papers-<YYYY>-W<NN>.json` (the shard files land in the same `--out-dir` as the manifest).
    Useful flags, with the values they accept: `--retention-days` (1 or greater,
    default `60`), `--max-per-category` (0 or greater, default `0` = as many
    results as arXiv will serve for one query — pass a small number for fast dev
