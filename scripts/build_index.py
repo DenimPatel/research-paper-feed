@@ -193,12 +193,12 @@ def dedupe_records(records):
         if existing is None:
             first = dict(record)
             if "categories" in first:
-                first["categories"] = list(first["categories"])
+                first["categories"] = list(first.get("categories") or [])
             merged[paper_id] = first
             order.append(paper_id)
             continue
-        seen = set(existing.get("categories", []))
-        for category in record.get("categories", []):
+        seen = set(existing.get("categories") or [])
+        for category in record.get("categories") or []:
             if category not in seen:
                 existing.setdefault("categories", []).append(category)
                 seen.add(category)

@@ -180,6 +180,29 @@ class DedupeRecordsTests(unittest.TestCase):
         )
         self.assertIsNot(merged[0]["categories"], records[0]["categories"])
 
+    def test_none_categories_on_first_record_becomes_empty_list(self):
+        record = make_record("2401.00001", "2024-01-08", ["cs.CV"])
+        record["categories"] = None
+        merged = build_index.dedupe_records([record])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["categories"], [])
+
+    def test_none_categories_on_duplicate_keeps_first_categories(self):
+        first = make_record("2401.00001", "2024-01-08", ["cs.CV"])
+        duplicate = make_record("2401.00001", "2024-01-08", ["cs.LG"])
+        duplicate["categories"] = None
+        merged = build_index.dedupe_records([first, duplicate])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["categories"], ["cs.CV"])
+
+    def test_none_categories_on_first_record_merges_duplicate_categories(self):
+        first = make_record("2401.00001", "2024-01-08", ["cs.CV"])
+        first["categories"] = None
+        duplicate = make_record("2401.00001", "2024-01-08", ["cs.LG"])
+        merged = build_index.dedupe_records([first, duplicate])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["categories"], ["cs.LG"])
+
 
 class BuildShardsTests(unittest.TestCase):
     def setUp(self):
