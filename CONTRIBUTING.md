@@ -4,8 +4,10 @@ Contributions are welcome! Please follow these guidelines when contributing to t
 
 This repository holds two independent projects: the Python scripts under `scripts/`
 with their tests in `tests/`, and the React app under `web/` with its tests in
-`web/src/**/__tests__/`. They share nothing but this repository, so you only need to
-set up and run the one you are changing.
+`web/src/**/__tests__/` (tests for `web/scripts/*.mjs` go in
+`web/scripts/__tests__/`, per `test.include` in `web/vite.config.ts`). They share
+nothing but this repository, so you only need to set up and run the one you are
+changing.
 
 **Where to run things:** every command below runs from the **repository root** unless
 its block says otherwise. The web commands are the only exception, and they run from
@@ -55,7 +57,16 @@ its block says otherwise. The web commands are the only exception, and they run 
 Only needed if you are changing `web/`. The web app has its own dependencies and its
 own test suite; nothing under `scripts/` needs either of them.
 
-From the repository root:
+From the repository root, first generate the paper index (needs network access
+to arXiv):
+
+```shell
+python scripts/build_index.py --category cs.CV --max-per-category 5 --out-dir web/public/data
+```
+
+`npm run build` fails without `web/public/data/index.json`, and that directory is
+gitignored, so a fresh clone has no index until you generate one. This is the same
+small index CI generates before `npm run build`. Then:
 
 ```shell
 cd web
@@ -82,7 +93,9 @@ Python suite is the only Python gate.
 - For major changes, please open an issue first to discuss what you would like to change.
 - Keep pull requests focused on a single change where possible.
 - Add or update tests in `tests/` for any behavior you add or fix in `scripts/`, and in
-  `web/src/lib/__tests__/` or `web/src/__tests__/` for anything you change in `web/`.
+  `web/src/lib/__tests__/` or `web/src/__tests__/` for anything you change in `web/`
+  (tests for `web/scripts/*.mjs` go in `web/scripts/__tests__/`, per `test.include`
+  in `web/vite.config.ts`).
 - Make sure the checks above pass before requesting review: the Python suite if you
   touched `scripts/`, plus `npm run typecheck`, `npm test` and `npm run build` if you
   touched `web/`. These are the same commands CI runs (it also generates a small paper
