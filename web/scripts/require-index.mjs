@@ -30,7 +30,7 @@
 // it runs on every `npm test` in CI.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 
 const DEFAULT_DATA_DIR = "public/data";
 
@@ -77,6 +77,11 @@ function readManifest(manifestPath) {
 }
 
 function checkShardFiles(dataDir, manifest, named) {
+  if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
+    fail([
+      `${named} is not an index manifest: it has no "shards" list (expected a JSON object).`,
+    ]);
+  }
   if (!Array.isArray(manifest.shards)) {
     fail([`${named} has no "shards" list, so it is not an index manifest.`]);
   }
@@ -94,7 +99,18 @@ function checkShardFiles(dataDir, manifest, named) {
     if (typeof name !== "string" || name === "") {
       fail([`${named} has a shard entry without a "file" name.`]);
     }
-    const problem = shardProblem(join(dataDir, name));
+    if (basename(name) !== name || name.includes("\\") || name.includes("..")) {
+      fail([
+        `The paper index at ${named} names a shard that is not a plain file name: ${name}`,
+        "",
+        "A shard name has to be a plain basename inside the data directory --",
+        "no path separators and no \"..\" -- because a name that escapes the",
+        "data directory would make the build ship a file the index never",
+        "wrote, and the site would load papers from outside the generated index.",
+      ]);
+    }
+    const shardPath = join(dataDir, name);
+    const problem = shardProblem(shardPath);
     if (problem !== null) {
       fail([
         `The paper index at ${named} names a shard that ${problem}: ${name}`,
@@ -104,6 +120,18 @@ function checkShardFiles(dataDir, manifest, named) {
         "path, a directory, a dangling symlink -- means the index was assembled",
         "by hand or partly copied. Shipping it gives the site an index that",
         "cannot load.",
+      ]);
+    }
+    const contentProblem = shardContentProblem(shardPath);
+    if (contentProblem !== null) {
+      fail([
+        `The paper index at ${named} names a shard that ${contentProblem}: ${name}`,
+        "",
+        "build_index.py writes each shard as JSON holding a list of papers,",
+        "either a bare array or an object with a \"papers\" array, so a shard",
+        "that cannot be read, is not JSON, or holds no papers list means the",
+        "index was assembled by hand or partly copied. Shipping it gives the",
+        "site an index that cannot load.",
       ]);
     }
   }
@@ -134,6 +162,30 @@ function shardProblem(shardPath) {
   return stats.isDirectory()
     ? "is a directory, not a file"
     : "is not a regular file";
+}
+
+// A shard also has to be loadable, not merely present: the site's loader
+// (`web/src/lib/paperIndex.ts`) accepts either a bare array of papers or an
+// object with a `papers` array, and anything else -- an empty file, text that
+// is not JSON, or JSON of the wrong shape -- is a shard the site cannot load.
+// Returns null only when the shard parses to one of those two shapes.
+function shardContentProblem(shardPath) {
+  let text;
+  try {
+    text = readFileSync(shardPath, "utf8");
+  } catch {
+    return "could not be read";
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return `is not valid JSON (${error.message})`;
+  }
+  if (Array.isArray(parsed) || Array.isArray(parsed && parsed.papers)) {
+    return null;
+  }
+  return 'does not hold a "papers" list';
 }
 
 function main(argv) {

@@ -81,7 +81,15 @@ function writeShard(data, name = SHARD) {
 }
 
 function runGuard(args, cwd) {
-  const result = spawnSync(process.execPath, [GUARD, ...args], { cwd, encoding: "utf8" });
+  const result = spawnSync(process.execPath, [GUARD, ...args], {
+    cwd,
+    encoding: "utf8",
+    timeout: 30_000,
+    killSignal: "SIGKILL",
+  });
+  if (result.error) {
+    throw result.error;
+  }
   return {
     code: result.status,
     stdout: result.stdout ?? "",
@@ -227,6 +235,58 @@ describe("require-index.mjs refuses an index it must not ship", () => {
 
     expectRefused(runOn(place), /has a shard entry without a "file" name\./);
   });
+
+  it("refuses a null manifest, without crashing", () => {
+    const place = fixture();
+    writeManifest(place.data, "null");
+
+    const result = runOn(place);
+    expectRefused(result, /is not an index manifest/);
+    expect(result.stderr).not.toMatch(/TypeError/);
+  });
+
+  it("refuses a shard name that escapes the data directory", () => {
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: "../outside.json" }] });
+    // Present where the escaping name points, so only the name check can refuse it.
+    writeFileSync(join(place.root, "public", "outside.json"), JSON.stringify({ papers: [] }));
+
+    expectRefused(runOn(place), /is not a plain file name: \.\.\/outside\.json/);
+  });
+
+  it("refuses a shard name with a backslash escape", () => {
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: "..\\x.json" }] });
+
+    expectRefused(runOn(place), /is not a plain file name:/);
+  });
+
+  it("refuses an empty shard", () => {
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: SHARD }] });
+    writeFileSync(join(place.data, SHARD), "");
+
+    expectRefused(runOn(place), new RegExp(`names a shard that is not valid JSON.*: ${SHARD}`));
+  });
+
+  it("refuses a shard that is not JSON", () => {
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: SHARD }] });
+    writeFileSync(join(place.data, SHARD), "not json{{{");
+
+    expectRefused(runOn(place), new RegExp(`names a shard that is not valid JSON.*: ${SHARD}`));
+  });
+
+  it("refuses a shard whose papers is not a list", () => {
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: SHARD }] });
+    writeFileSync(join(place.data, SHARD), JSON.stringify({ papers: "nope" }));
+
+    expectRefused(
+      runOn(place),
+      new RegExp(`names a shard that does not hold a "papers" list: ${SHARD}`),
+    );
+  });
 });
 
 describe("require-index.mjs accepts an index it can ship", () => {
@@ -304,6 +364,16 @@ describe("require-index.mjs accepts an index it can ship", () => {
     writeShard(place.data);
 
     expectAccepted(runOn(place, { absolute: true }), 1);
+  });
+
+  it("accepts a shard that is a bare array of papers", () => {
+    // The site's loader accepts both a bare array and `{papers:[...]}` (see
+    // `web/src/lib/paperIndex.ts`), so the guard must accept both too.
+    const place = fixture();
+    writeManifest(place.data, { shards: [{ file: SHARD }] });
+    writeFileSync(join(place.data, SHARD), JSON.stringify([]));
+
+    expectAccepted(runOn(place), 1);
   });
 });
 
