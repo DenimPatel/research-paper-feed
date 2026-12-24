@@ -1147,6 +1147,55 @@ class MainTests(unittest.TestCase):
             build_index.collect_papers = original
 
 
+class DuplicateCategoryTests(unittest.TestCase):
+    """Repeated --category values are queried and advertised once (issue #21)."""
+
+    def _run_main_with_fake_collect_papers(self, argv_categories):
+        import tempfile
+
+        calls = []
+        original = build_index.collect_papers
+
+        def fake_collect_papers(categories, *args, **kwargs):
+            calls.append(list(categories))
+            return [
+                make_record(
+                    "2401.00001", "2024-01-08", list(dict.fromkeys(categories))
+                )
+            ]
+
+        build_index.collect_papers = fake_collect_papers
+        try:
+            with tempfile.TemporaryDirectory() as out_dir:
+                argv = []
+                for category in argv_categories:
+                    argv.extend(["--category", category])
+                argv.extend(["--out-dir", out_dir])
+                exit_code = build_index.main(argv)
+                self.assertEqual(exit_code, 0)
+                manifest_path = os.path.join(out_dir, "index.json")
+                self.assertTrue(os.path.exists(manifest_path))
+                with open(manifest_path, encoding="utf-8") as handle:
+                    manifest = json.load(handle)
+        finally:
+            build_index.collect_papers = original
+        return calls, manifest
+
+    def test_duplicate_category_is_queried_and_advertised_once(self):
+        calls, manifest = self._run_main_with_fake_collect_papers(
+            ["cs.AI", "cs.AI"]
+        )
+        self.assertEqual(calls, [["cs.AI"]])
+        self.assertEqual(manifest["categories"], ["cs.AI"])
+
+    def test_duplicate_categories_preserve_first_occurrence_order(self):
+        calls, manifest = self._run_main_with_fake_collect_papers(
+            ["cs.CV", "cs.AI", "cs.CV"]
+        )
+        self.assertEqual(calls, [["cs.CV", "cs.AI"]])
+        self.assertEqual(manifest["categories"], ["cs.CV", "cs.AI"])
+
+
 class ManifestShardAgreementTests(unittest.TestCase):
     """A written manifest may not deny a category the written shards hold.
 
