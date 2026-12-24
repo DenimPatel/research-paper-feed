@@ -581,7 +581,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    categories = args.categories or DEFAULT_CATEGORIES
+    categories = list(dict.fromkeys(args.categories or DEFAULT_CATEGORIES))
 
     failures = []
     truncated = []
